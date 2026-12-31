@@ -92,17 +92,25 @@ fn jpeg(exif: Option<Vec<u8>>) -> Vec<u8> {
 }
 
 fn png(o: u16) -> Vec<u8> {
+    png_with(orientation_exif(o))
+}
+
+fn png_with(exif: Vec<u8>) -> Vec<u8> {
     let mut out = Vec::new();
     let mut enc = image::codecs::png::PngEncoder::new(&mut out);
-    enc.set_exif_metadata(orientation_exif(o)).unwrap();
+    enc.set_exif_metadata(exif).unwrap();
     enc.write_image(&picture(1), W, H, image::ExtendedColorType::Rgb8).unwrap();
     out
 }
 
 fn webp(o: u16) -> Vec<u8> {
+    webp_with(orientation_exif(o))
+}
+
+fn webp_with(exif: Vec<u8>) -> Vec<u8> {
     let mut out = Vec::new();
     let mut enc = image::codecs::webp::WebPEncoder::new_lossless(&mut out);
-    enc.set_exif_metadata(orientation_exif(o)).unwrap();
+    enc.set_exif_metadata(exif).unwrap();
     enc.write_image(&picture(1), W, H, image::ExtendedColorType::Rgb8).unwrap();
     out
 }
@@ -194,6 +202,26 @@ fn png_exif_chunk_orientation_is_applied() {
 fn webp_exif_chunk_orientation_is_applied() {
     for o in 1..=8 {
         assert_oriented(&decode_raster("shot.webp", &webp(o)).unwrap(), o, 1, 0, &format!("WebP orientation {o}"));
+    }
+}
+
+/// Some writers copy a JPEG APP1 payload whole, `Exif\0\0` identifier included, into the PNG eXIf
+/// or WebP EXIF chunk, which should start at the TIFF header.
+#[test]
+fn png_and_webp_exif_with_a_jpeg_identifier_is_read_too() {
+    let prefixed = |e: &[u8]| [b"Exif\0\0", e].concat();
+    for o in 1..=8 {
+        let e = prefixed(&orientation_exif(o));
+        assert_oriented(&decode_raster("shot.png", &png_with(e.clone())).unwrap(), o, 1, 0, &format!("prefixed PNG orientation {o}"));
+        assert_oriented(&decode_raster("shot.webp", &webp_with(e)).unwrap(), o, 1, 0, &format!("prefixed WebP orientation {o}"));
+    }
+    // nothing, or a damaged or unknown Orientation, behind the identifier: the picture stays as stored
+    for (what, e) in
+        [("nothing", vec![]), ("cut entry", orientation_exif(6)[..14].to_vec()), ("garbage", b"garbage".to_vec()), ("orientation 9", orientation_exif(9))]
+    {
+        let e = prefixed(&e);
+        assert_oriented(&decode_raster("shot.png", &png_with(e.clone())).unwrap(), 1, 1, 0, &format!("prefixed PNG, {what}"));
+        assert_oriented(&decode_raster("shot.webp", &webp_with(e)).unwrap(), 1, 1, 0, &format!("prefixed WebP, {what}"));
     }
 }
 

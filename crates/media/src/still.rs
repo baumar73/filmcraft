@@ -91,7 +91,17 @@ fn check_pixel_count(name: &str, bytes: &[u8]) -> Result<()> {
 /// decoded; the probe's copy of the file is gone before the real decode starts). A missing,
 /// unknown or unreadable value means no transform: a damaged tag never fails an import.
 fn exif_orientation(bytes: &[u8]) -> Orientation {
-    let probe = || image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder().ok()?.orientation().ok();
+    let probe = || {
+        let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder().ok()?;
+        // Some writers keep the JPEG APP1 identifier in a PNG eXIf or WebP EXIF chunk. The image
+        // crate wants the TIFF header first and would report such a picture as already upright.
+        if let Ok(Some(exif)) = decoder.exif_metadata()
+            && let Some(tiff) = exif.strip_prefix(b"Exif\0\0")
+        {
+            return Orientation::from_exif_chunk(tiff);
+        }
+        decoder.orientation().ok()
+    };
     probe().unwrap_or(Orientation::NoTransforms)
 }
 

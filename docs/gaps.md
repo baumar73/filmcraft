@@ -1,6 +1,6 @@
 # Where FilmCraft falls short of Premiere Pro
 
-> **Last reviewed:** 2026-10-12 · **Last updated:** 2026-12-11 · **Change:** minor (G5: VP8 hardware decode on Windows listed; G3: H.264 High 10 / High 4:2:2 decode in software, so G3 is now interlaced and 4:4:4 camera media; G10: the export image overlay applies its EXIF Orientation; previously minor: G14: Hindi catalog; NVENC H.265 encode on Linux) · **Target:** Adobe Premiere Pro 2026 (26.5.2)
+> **Last reviewed:** 2026-10-12 · **Last updated:** 2027-01-01 · **Change:** minor (G10: PNG and WebP with an `Exif\0\0` header before their EXIF turn upright; previously minor: G5: VP8 hardware decode on Windows listed; G3: H.264 High 10 / High 4:2:2 decode in software, so G3 is now interlaced and 4:4:4 camera media; G10: the export image overlay applies its EXIF Orientation; previously minor: G14: Hindi catalog; NVENC H.265 encode on Linux) · **Target:** Adobe Premiere Pro 2026 (26.5.2)
 
 > **Naming update (2026-11-08):** First-party feature labels now follow the selected ArtCraft naming scheme in [PR #1880](https://github.com/storytold/filmcraft/pull/1880). Capabilities, estimates and parity scores were not re-measured.
 
@@ -238,10 +238,8 @@ platforms** G4, G9, G17; **performance** G16; **ecosystem** G11; **measurement**
   since #821, packed 10/12-bit and Y'CbCr DPX since #841, deeper than 8 bits kept at 8); transparent
   video (#402); Sony start timecode in `rtmd` (#460); stereo 3D flag (#500); MKV multi-audio (#601);
   EXIF Orientation on DNG stills (the export image overlay, which may be a PNG, JPEG, WebP, TIFF,
-  GIF or BMP, applies the one a PNG, JPEG, WebP or TIFF carries, except a WebP or PNG whose EXIF
-  chunk starts with an `Exif\0\0` prefix, decoded unturned); JPEG, PNG, WebP and other TIFF stills
-  apply it since #1583, except a WebP or PNG whose EXIF chunk starts with an `Exif\0\0` prefix
-  (decoded unturned). Projects saved before #1583 kept the stored size of a portrait still, so
+  GIF or BMP, applies the one a PNG, JPEG, WebP or TIFF carries); JPEG, PNG, WebP and other TIFF
+  stills apply it since #1583. Projects saved before #1583 kept the stored size of a portrait still, so
   one already placed in a sequence showed upright but scaled up by the photo's aspect ratio
   (4/3 for a 4:3 shot) and off-centre; opening such a project now swaps the stored size to the
   oriented one and turns the placed clips' Motion anchor points with it (#4613). A still that
@@ -429,3 +427,4 @@ platforms** G4, G9, G17; **performance** G16; **ecosystem** G11; **measurement**
 | 2026-12-07 | minor | G10: the export image overlay turns upright by its EXIF Orientation (#5327) |
 | 2026-12-09 | minor | G3: H.264 High 10 and High 4:2:2 (4:2:0 and 4:2:2, 8 to 10 bits) decode in software (storytold/craft-libs#7041, #5761); left: interlaced, 4:4:4 and lossless H.264 and HEVC 4:4:4; renamed from "10-bit and 4:2:2 camera media needs hardware" (links updated); the 15–25 h estimate is spent and what is left is not estimated yet |
 | 2026-12-09 | minor | G5: VP8 hardware decode on Windows (Media Foundation) listed |
+| 2027-01-01 | minor | G10: PNG and WebP stills and export overlays whose EXIF chunk keeps the `Exif\0\0` header turn upright |

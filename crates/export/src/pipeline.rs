@@ -12,7 +12,6 @@ use filmcraft_project::{ItemId, Project};
 use filmcraft_render::{Image, RenderOptions, SourceProvider};
 use filmcraft_time::{FrameRate, Tick};
 use image::ImageDecoder;
-use image::metadata::Orientation;
 use rayon::prelude::*;
 
 use crate::settings::{ExportEffects, Placement, Scaling, TextOverlay};
@@ -600,7 +599,7 @@ fn decode_overlay(bytes: Vec<u8>) -> image::ImageResult<image::DynamicImage> {
     let mut reader = image::ImageReader::new(Cursor::new(bytes));
     reader.limits(limits.clone());
     let mut decoder = reader.with_guessed_format()?.into_decoder()?;
-    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let orientation = filmcraft_media::still::decoder_orientation(&mut decoder);
     // `ImageReader::decode` charges the decoded picture to the allocation limit; a decoder taken
     // from the reader does not, so charge it here.
     limits.reserve(decoder.total_bytes())?;
@@ -775,6 +774,9 @@ mod overlay_budget_tests {
         assert_eq!((stored.w, stored.h), (3, 2));
         assert_eq!((upright.w, upright.h), (stored.h, stored.w));
         assert_eq!(upright.px[..4], stored.px[stored.w * 4..stored.w * 4 + 4]);
+        // The same behind the `Exif\0\0` header that some writers keep.
+        let prefixed = load("prefixed.png", Some([b"Exif\0\0", orientation_exif(6).as_slice()].concat()), 2.0);
+        assert_eq!((prefixed.w, prefixed.h, prefixed.px), (upright.w, upright.h, upright.px));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

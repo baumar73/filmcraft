@@ -10,8 +10,9 @@
 
 use std::sync::Arc;
 
+use filmcraft_media::reader::MemReader;
 use filmcraft_media::sequence::{FrameLoader, ImageSequenceSource};
-use filmcraft_media::still::{Raster, decode_raster, probe_geometry};
+use filmcraft_media::still::{Raster, decode_raster, probe_geometry, probe_geometry_reader};
 use filmcraft_media::{FrameRequest, MediaSource, open_bytes};
 use filmcraft_time::{FrameRate, Tick};
 use image::ImageEncoder;
@@ -94,17 +95,25 @@ fn jpeg(exif: Option<Vec<u8>>) -> Vec<u8> {
 }
 
 fn png(o: u16) -> Vec<u8> {
+    png_with(orientation_exif(o))
+}
+
+fn png_with(exif: Vec<u8>) -> Vec<u8> {
     let mut out = Vec::new();
     let mut enc = image::codecs::png::PngEncoder::new(&mut out);
-    enc.set_exif_metadata(orientation_exif(o)).unwrap();
+    enc.set_exif_metadata(exif).unwrap();
     enc.write_image(&picture(1), W, H, image::ExtendedColorType::Rgb8).unwrap();
     out
 }
 
 fn webp(o: u16) -> Vec<u8> {
+    webp_with(orientation_exif(o))
+}
+
+fn webp_with(exif: Vec<u8>) -> Vec<u8> {
     let mut out = Vec::new();
     let mut enc = image::codecs::webp::WebPEncoder::new_lossless(&mut out);
-    enc.set_exif_metadata(orientation_exif(o)).unwrap();
+    enc.set_exif_metadata(exif).unwrap();
     enc.write_image(&picture(1), W, H, image::ExtendedColorType::Rgb8).unwrap();
     out
 }
@@ -197,6 +206,31 @@ fn webp_exif_chunk_orientation_is_applied() {
     for o in 1..=8 {
         assert_oriented(&decode_raster("shot.webp", &webp(o)).unwrap(), o, 1, 0, &format!("WebP orientation {o}"));
     }
+}
+
+/// Some writers copy a JPEG APP1 payload whole, `Exif\0\0` header included, into the PNG eXIf or
+/// WebP EXIF chunk, which should start at the TIFF header. Both geometry probes agree with the
+/// decode: the whole-file one, and the reader one that streams files over 64 KiB.
+#[test]
+fn png_and_webp_exif_behind_a_jpeg_header_is_read_too() {
+    let prefixed = |e: &[u8]| [b"Exif\0\0", e].concat();
+    let check = |exif: Vec<u8>, o: u16, what: &str| {
+        for (name, mut bytes) in [("shot.png", png_with(exif.clone())), ("shot.webp", webp_with(exif.clone()))] {
+            let r = decode_raster(name, &bytes).unwrap();
+            assert_oriented(&r, o, 1, 0, &format!("{name}, {what}"));
+            let expected = Some((r.width, r.height, r.orientation));
+            assert_eq!(probe_geometry(name, &bytes), expected, "{name}, {what}");
+            bytes.resize(bytes.len() + 64 * 1024, 0);
+            assert_eq!(probe_geometry_reader(name, &MemReader(bytes.into())), expected, "{name}, {what}, streamed");
+        }
+    };
+    for o in 1..=8 {
+        check(prefixed(&orientation_exif(o)), o, &format!("orientation {o}"));
+    }
+    // nothing, or a damaged or unknown Orientation, behind the header: the picture stays as stored
+    check(prefixed(b""), 1, "header only");
+    check(prefixed(&orientation_exif(6)[..14]), 1, "cut entry");
+    check(prefixed(&orientation_exif(9)), 1, "orientation 9");
 }
 
 #[test]
